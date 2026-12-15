@@ -1,0 +1,281 @@
+# ==============================================================================
+# PGCP-BDA | Advanced Analytics using Statistics (Set A) - Complete Q1 to Q5
+# Runs end-to-end in Google Colab (Q1 uses Pandas; Q2-Q5 use Python/SciPy/SKLearn)
+# ==============================================================================
+
+# --- Setup & Dataset Loading ---
+import os
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+from scipy import stats
+from sklearn.model_selection import train_test_split
+from sklearn.linear_model import LinearRegression
+from sklearn.metrics import mean_squared_error, r2_score
+
+# Attempt automatic download via kagglehub; fallback to local/uploaded insurance.csv
+if not os.path.exists("insurance.csv"):
+    try:
+        import kagglehub
+        dataset_path = kagglehub.dataset_download("mirichoi0218/insurance")
+        csv_file = os.path.join(dataset_path, "insurance.csv")
+        df = pd.read_csv(csv_file)
+        print(f"Loaded dataset via kagglehub from: {csv_file}")
+    except Exception as e:
+        raise FileNotFoundError(
+            "insurance.csv not found locally and kagglehub download failed. "
+            "Upload insurance.csv to the Colab files sidebar or configure Kaggle credentials."
+        ) from e
+else:
+    df = pd.read_csv("insurance.csv")
+    print("Loaded dataset from local insurance.csv")
+
+print(f"Shape: {df.shape[0]} rows x {df.shape[1]} columns\n")
+
+
+# ==============================================================================
+# Q1: Data Loading and ETL using Pandas
+# ==============================================================================
+print("=" * 75)
+print("Q1: DATA LOADING AND ETL (PANDAS)")
+print("=" * 75)
+
+# 1 & 2. Dataset loaded above; display first 5 and last 5 rows
+print("\n--- First 5 Rows ---")
+print(df.head(5).to_string())
+
+print("\n--- Last 5 Rows ---")
+print(df.tail(5).to_string())
+
+# 3. Rename charges as MedicalCharges
+df_etl = df.rename(columns={"charges": "MedicalCharges"}).copy()
+
+# 4. Create new column: BMI_Category = "Obese" if bmi >= 30, otherwise "Not Obese"
+df_etl["BMI_Category"] = np.where(df_etl["bmi"] >= 30, "Obese", "Not Obese")
+
+print("\n--- Dataset with BMI_Category (First 6 Rows) ---")
+print(df_etl.head(6).to_string())
+
+# 5. Filter records where smoker is "yes"
+smokers_df = df_etl[df_etl["smoker"] == "yes"].copy()
+print(f"\n--- Filtered Smoker Records (Count: {len(smokers_df)}) ---")
+print(smokers_df.head(5).to_string())
+
+# 6. Display average MedicalCharges grouped by region
+avg_charges_region = (
+    df_etl.groupby("region", as_index=False)["MedicalCharges"]
+    .mean()
+    .rename(columns={"MedicalCharges": "Avg_MedicalCharges"})
+    .sort_values(by="Avg_MedicalCharges", ascending=False)
+    .round({"Avg_MedicalCharges": 2})
+)
+print("\n--- Average MedicalCharges Grouped by Region ---")
+print(avg_charges_region.to_string(index=False))
+
+print("\n[Observation Q1]: Dataset has 1,338 rows and 7 columns; 274 records are smokers (~20.48%). "
+      "Southeast has the highest average MedicalCharges ($14,735.41), while Southwest has the lowest ($12,346.94).")
+
+
+
+
+# ==============================================================================
+# Q2: Descriptive Statistics and Normality Check
+# ==============================================================================
+print("\n" + "=" * 75)
+print("Q2: DESCRIPTIVE STATISTICS AND NORMALITY CHECK (BMI)")
+print("=" * 75)
+
+bmi_series = df["bmi"].dropna()
+
+# 1. Mean, median, and mode of bmi
+bmi_mean = bmi_series.mean()
+bmi_median = bmi_series.median()
+bmi_mode_vals = bmi_series.mode().tolist()
+
+# 2. Variance, standard deviation, quartiles, and coefficient of variation (CV)
+bmi_var = bmi_series.var(ddof=1)
+bmi_sd = bmi_series.std(ddof=1)
+q1_bmi, q2_bmi, q3_bmi = np.percentile(bmi_series, [25, 50, 75])
+bmi_cv = (bmi_sd / bmi_mean) * 100  # in percentage
+
+print(f"\nMean BMI               : {bmi_mean:.4f}")
+print(f"Median BMI             : {bmi_median:.4f}")
+print(f"Mode BMI               : {bmi_mode_vals}")
+print(f"Variance (ddof=1)      : {bmi_var:.4f}")
+print(f"Standard Deviation     : {bmi_sd:.4f}")
+print(f"Quartiles (Q1, Q2, Q3) : {q1_bmi:.2f}, {q2_bmi:.2f}, {q3_bmi:.2f}")
+print(f"Coefficient of Var CV  : {bmi_cv:.2f}%")
+
+# 3. Draw a histogram of bmi with normal density overlay
+plt.figure(figsize=(8, 5))
+plt.hist(bmi_series, bins=25, density=True, color="#2b5c8f", edgecolor="white", alpha=0.85, label="BMI Histogram")
+x_grid = np.linspace(bmi_series.min(), bmi_series.max(), 200)
+plt.plot(x_grid, stats.norm.pdf(x_grid, bmi_mean, bmi_sd), color="#c0392b", linewidth=2, label="Normal PDF")
+plt.title("Distribution of BMI with Normal Curve Overlay")
+plt.xlabel("BMI")
+plt.ylabel("Density")
+plt.legend()
+plt.grid(axis="y", linestyle="--", alpha=0.4)
+plt.tight_layout()
+plt.show()
+
+# 4. Perform Shapiro-Wilk test to check whether bmi is normally distributed
+shapiro_stat, shapiro_p = stats.shapiro(bmi_series)
+print(f"\nShapiro-Wilk Statistic : {shapiro_stat:.6f}")
+print(f"Shapiro-Wilk p-value   : {shapiro_p:.6e}")
+
+if shapiro_p < 0.05:
+    norm_conclusion = "Reject H0 (p < 0.05): BMI is NOT strictly normally distributed."
+else:
+    norm_conclusion = "Fail to reject H0 (p >= 0.05): BMI is consistent with a normal distribution."
+
+print(f"\n[Observation Q2]: Mean ({bmi_mean:.2f}), Median ({bmi_median:.2f}), SD ({bmi_sd:.2f}), "
+      f"CV ({bmi_cv:.2f}%). {norm_conclusion}")
+
+
+
+
+
+# ==============================================================================
+# Q3: Chi-Square Test of Independence
+# ==============================================================================
+print("\n" + "=" * 75)
+print("Q3: CHI-SQUARE TEST OF INDEPENDENCE (SEX vs. SMOKER)")
+print("=" * 75)
+
+# 1. Create contingency table of sex and smoker
+contingency_df = pd.crosstab(df["sex"], df["smoker"], margins=True, margins_name="Total")
+contingency_raw = pd.crosstab(df["sex"], df["smoker"])
+
+print("\n--- Contingency Table (Sex vs. Smoker) ---")
+print(contingency_df.to_string())
+
+# 2. State Null and Alternative Hypotheses
+print("\nHypotheses:")
+print("  H0 (Null)       : Smoking status is independent of sex.")
+print("  H1 (Alternative): Smoking status is dependent on (associated with) sex.")
+
+# 3. Perform Chi-Square test of independence
+chi2_stat, chi2_p, dof, expected_freq = stats.chi2_contingency(contingency_raw, correction=True)
+
+print(f"\nChi-Square Statistic   : {chi2_stat:.4f}")
+print(f"Degrees of Freedom     : {dof}")
+print(f"p-value                : {chi2_p:.6f}")
+
+# 4. Interpret result and conclude
+if chi2_p < 0.05:
+    chi_conclusion = (
+        f"Since p ({chi2_p:.6f}) < 0.05, we reject H0: smoking status depends on sex "
+        f"(males have a higher proportion of smokers than females)."
+    )
+else:
+    chi_conclusion = (
+        f"Since p ({chi2_p:.6f}) >= 0.05, we fail to reject H0: no statistically significant "
+        f"association between sex and smoking status."
+    )
+
+print(f"\n[Observation Q3]: {chi_conclusion}")
+
+
+
+
+
+# ==============================================================================
+# Q4: Probability and Bayes' Theorem
+# ==============================================================================
+print("\n" + "=" * 75)
+print("Q4: PROBABILITY AND BAYES' THEOREM")
+print("=" * 75)
+
+# 1. Create column HighCharges = "Yes" if charges > 20000, otherwise "No"
+df_prob = df.copy()
+df_prob["HighCharges"] = np.where(df_prob["charges"] > 20000, "Yes", "No")
+
+# 2. Calculate P(Smoker) and P(HighCharges)
+p_smoker = (df_prob["smoker"] == "yes").mean()
+p_high_charges = (df_prob["HighCharges"] == "Yes").mean()
+
+# 3. Calculate conditional probability P(HighCharges | Smoker)
+smokers_only = df_prob[df_prob["smoker"] == "yes"]
+p_high_given_smoker = (smokers_only["HighCharges"] == "Yes").mean()
+
+# 4. Using Bayes' Theorem: P(Smoker | HighCharges) = [P(HighCharges | Smoker) * P(Smoker)] / P(HighCharges)
+p_smoker_given_high_bayes = (p_high_given_smoker * p_smoker) / p_high_charges
+
+# Direct verification from data
+high_charges_only = df_prob[df_prob["HighCharges"] == "Yes"]
+p_smoker_given_high_direct = (high_charges_only["smoker"] == "yes").mean()
+
+print(f"\nP(Smoker = Yes)                         : {p_smoker:.4f}")
+print(f"P(HighCharges = Yes)                    : {p_high_charges:.4f}")
+print(f"P(HighCharges = Yes | Smoker = Yes)     : {p_high_given_smoker:.4f}")
+print(f"P(Smoker = Yes | HighCharges = Yes) [Bayes]  : {p_smoker_given_high_bayes:.4f}")
+print(f"P(Smoker = Yes | HighCharges = Yes) [Direct] : {p_smoker_given_high_direct:.4f}")
+print(f"Absolute Difference (Bayes vs Direct)   : {abs(p_smoker_given_high_bayes - p_smoker_given_high_direct):.2e}")
+
+print(f"\n[Observation Q4]: About {p_high_given_smoker*100:.2f}% of smokers incur charges > $20,000, "
+      f"and {p_smoker_given_high_direct*100:.2f}% of high-charge cases are smokers, verified identically via Bayes' Theorem.")
+
+
+
+
+
+# ==============================================================================
+# Q5: Predictive Modeling - Linear Regression
+# ==============================================================================
+print("\n" + "=" * 75)
+print("Q5: PREDICTIVE MODELING - LINEAR REGRESSION")
+print("=" * 75)
+
+# Prepare features (age, bmi, smoker) and target (charges)
+X = df[["age", "bmi", "smoker"]].copy()
+X["smoker_num"] = (X["smoker"] == "yes").astype(int)
+X_model = X[["age", "bmi", "smoker_num"]]
+y = df["charges"].copy()
+
+# 1. Split dataset into training (70%) and testing (30%) sets
+X_train, X_test, y_train, y_test = train_test_split(
+    X_model, y, test_size=0.30, random_state=42
+)
+
+print(f"\nTrain-Test Split -> Train: {len(X_train)} rows (70.0%) | Test: {len(X_test)} rows (30.0%)")
+
+# 2. Build Linear Regression model to predict charges using age, bmi, and smoker
+reg_model = LinearRegression()
+reg_model.fit(X_train, y_train)
+
+coef_df = pd.DataFrame({
+    "Feature": ["Intercept"] + list(X_model.columns),
+    "Coefficient": [reg_model.intercept_] + list(reg_model.coef_)
+})
+print("\n--- Linear Regression Coefficients ---")
+print(coef_df.to_string(index=False))
+
+# 3. Predict charges on the test dataset
+y_pred = reg_model.predict(X_test)
+
+pred_preview = pd.DataFrame({
+    "Actual_Charges": y_test.values,
+    "Predicted_Charges": y_pred,
+    "Residual_Error": y_test.values - y_pred
+}).round(2)
+
+print("\n--- Predicted vs Actual Charges on Test Set (First 10 Rows) ---")
+print(pred_preview.head(10).to_string(index=False))
+
+# 4. Calculate RMSE (and R^2 for context)
+rmse = np.sqrt(mean_squared_error(y_test, y_pred))
+r2_test = r2_score(y_test, y_pred)
+
+print(f"\nTest Set RMSE : {rmse:.2f}")
+print(f"Test Set R^2  : {r2_test:.4f}")
+
+# 5. Interpret model coefficients
+b_age, b_bmi, b_smoker = reg_model.coef_
+print("\n--- Coefficient Interpretation ---")
+print(f"  * age        : Each +1 year increases expected charges by ~${b_age:,.2f} (holding bmi & smoker fixed).")
+print(f"  * bmi        : Each +1 unit BMI increases expected charges by ~${b_bmi:,.2f} (holding age & smoker fixed).")
+print(f"  * smoker_num : Being a smoker ('yes' vs 'no') increases expected charges by ~${b_smoker:,.2f} (holding age & bmi fixed).")
+
+print(f"\n[Observation Q5]: Smoking has the largest impact on medical charges (~+${b_smoker:,.2f}), "
+      f"followed by BMI (~+${b_bmi:,.2f}/unit) and age (~+${b_age:,.2f}/year), with Test RMSE = ${rmse:,.2f}.")
